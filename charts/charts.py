@@ -70,6 +70,38 @@ def chart_explain_precip_vs_temp(df: pd.DataFrame) -> alt.Chart:
         .properties(height=320)
     )
 
+def weather_mix_by_month(df: pd.DataFrame) -> alt.Chart:
+    month_order = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
+
+    return (
+        alt.Chart(df)
+        .transform_aggregate(
+            days="count()",
+            groupby=["month_name", "weather"],
+        )
+        .transform_joinaggregate(
+            month_total="sum(days)",
+            groupby=["month_name"],
+        )
+        .transform_calculate(
+            pct="datum.days / datum.month_total"
+        )
+        .mark_bar()
+        .encode(
+            x=alt.X("month_name:N", title="Month", sort=month_order),
+            y=alt.Y("pct:Q", title="Share of days", axis=alt.Axis(format="%")),
+            color=alt.Color("weather:N", title="Weather"),
+            tooltip=[
+                alt.Tooltip("month_name:N", title="Month"),
+                alt.Tooltip("weather:N", title="Weather"),
+                alt.Tooltip("days:Q", title="Days"),
+                alt.Tooltip("pct:Q", title="Share", format=".0%"),
+            ],
+        )
+        .properties(height=320)
+    )
+
+
 def chart_dashboard(df: pd.DataFrame) -> alt.Chart:
     weather_types = sorted(df["weather"].unique())
 
@@ -77,7 +109,7 @@ def chart_dashboard(df: pd.DataFrame) -> alt.Chart:
         fields=["weather"],
         bind=alt.binding_select(options=weather_types, name="Weather: "),
     )
-    brush = alt.selection_interval(encodings=["x"], name="Time window")
+    brush = alt.selection_interval(encodings=["x"], name="Select")
 
     line = (
         alt.Chart(df)
@@ -93,6 +125,26 @@ def chart_dashboard(df: pd.DataFrame) -> alt.Chart:
         .properties(height=260)
     )
 
+    scatter = (
+        alt.Chart(df)
+        .mark_point(opacity=0.35)
+        .encode(
+            x=alt.X("precipitation:Q", title="Precipitation (in)"),
+            y=alt.Y("temp_max:Q", title="Daily max temp (°C)"),
+            color=alt.Color("weather:N", title="Weather"),
+            tooltip=[
+                "date:T",
+                "weather:N",
+                alt.Tooltip("precipitation:Q", format=".2f"),
+                alt.Tooltip("temp_max:Q", format=".1f"),
+            ],
+            opacity=alt.condition(brush, alt.value(0.9), alt.value(0.08)),
+        )
+        .add_params(w_select, brush)
+        .transform_filter(w_select)
+        .properties(height=260)
+    )
+    
     hist = (
         alt.Chart(df)
         .mark_bar()
@@ -106,4 +158,4 @@ def chart_dashboard(df: pd.DataFrame) -> alt.Chart:
         .properties(height=260)
     )
 
-    return alt.vconcat(line, hist).resolve_scale(color="independent")
+    return alt.vconcat(line, scatter, hist).resolve_scale(color="independent")
